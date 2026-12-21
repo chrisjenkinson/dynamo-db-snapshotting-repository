@@ -6,11 +6,9 @@ namespace chrisjenkinson\DynamoDbSnapshottingRepository\Tests;
 
 use AsyncAws\Core\Configuration;
 use AsyncAws\DynamoDb\DynamoDbClient;
-use Broadway\Domain\DomainEventStream;
 use Broadway\EventHandling\SimpleEventBus;
 use Broadway\EventSourcing\AggregateFactory\NamedConstructorAggregateFactory;
 use Broadway\EventSourcing\EventSourcingRepository;
-use Broadway\EventStore\EventStore;
 use Broadway\EventStore\InMemoryEventStore;
 use Broadway\Repository\Repository;
 use Broadway\Serializer\SimpleInterfaceSerializer;
@@ -26,10 +24,6 @@ use PHPUnit\Framework\TestCase;
 
 final class SnapshottingTest extends TestCase
 {
-    private EventStore $eventStore;
-
-    private Repository $repository;
-
     private DynamoDbClient $client;
 
     private SnapshotRepository $snapshotRepository;
@@ -44,34 +38,11 @@ final class SnapshottingTest extends TestCase
     {
         $tableName = 'snapshots';
 
-        $inMemoryEventStore = new InMemoryEventStore();
-
+        $eventStore = new InMemoryEventStore();
         $this->inputBuilder = new InputBuilder();
 
-        $this->eventStore = new class($inMemoryEventStore) implements EventStore {
-            public function __construct(
-                private readonly EventStore $eventStore,
-            ) {
-            }
-
-            public function load($id): DomainEventStream
-            {
-                return $this->eventStore->load($id);
-            }
-
-            public function loadFromPlayhead($id, int $playhead): DomainEventStream
-            {
-                return $this->eventStore->loadFromPlayhead($id, $playhead);
-            }
-
-            public function append($id, DomainEventStream $eventStream): void
-            {
-                $this->eventStore->append($id, $eventStream);
-            }
-        };
-
-        $this->repository = new EventSourcingRepository(
-            $this->eventStore,
+        $repository = new EventSourcingRepository(
+            $eventStore,
             new SimpleEventBus(),
             TestAggregateRoot::class,
             new NamedConstructorAggregateFactory(),
@@ -109,8 +80,8 @@ final class SnapshottingTest extends TestCase
         $this->trigger = new ConfigurableTrigger();
 
         $this->snapshottingRepository = new SnapshottingEventSourcingRepository(
-            $this->repository,
-            $this->eventStore,
+            $repository,
+            $eventStore,
             $this->snapshotRepository,
             $this->trigger,
             new SynchronousSnapshotter($this->snapshotRepository),
